@@ -1349,11 +1349,12 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  *  sits at the head's LAST position on the page (nearest the break).
  *  → {start, head:{text, items}, tail:{text, items}} with `items` the
  *  per-item ranges on THIS page and on the NEXT page, or null. */
-export function locateWrapped(itemsA, itemsB, quote) { return wrappedOn(itemsA, itemsB, foldQuery(quote), false); }
+export function locateWrapped(itemsA, itemsB, quote) { return wrappedOn(itemsA, itemsB, foldQuery(quote), false, true); }
 /** The split rule over a folded query, on the pages as they are or (P63)
  *  on their hyphenless sides with every position mapped back. */
 const PIN_MARKER_HEAD = /^(?:¶¶?|§§?)$/;                   // P70: a wrap head that is only the pin marker
-function wrappedOn(itemsA, itemsB, q, retry) {
+const WRAP_REMAINDER = /^(?: ?(?:\d{1,3}|[ivxlcdm]{1,7})(?= |$))*(?: ?\d{1,3} .*)?$/is;   // P99: what may follow a wrap head on its page — the checker's regex verbatim
+function wrappedOn(itemsA, itemsB, q, retry, strict = true) {
   if (!q || q.length < 4 || !itemsB || !itemsB.length) return null;
   const page = side(foldItems(itemsA), retry), next = side(foldItems(itemsB), retry);
   if (!page.text || !next.text) return null;
@@ -1372,9 +1373,15 @@ function wrappedOn(itemsA, itemsB, q, retry) {
     const heads = [head];
     if (head.endsWith('-') && head.length > 3) heads.push(head.slice(0, -1));
     for (const h of heads) {
-      const re = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(h)}(?=(?:\\p{Nd}+)?(?: |$))`, 'gu');
+      // P99w (studio-spec 7d866ecf's P99, measured 2026-10-14 on d735a78c's DDC-013 172/173: the head '28 U.S.C.' found
+      // MID-PAGE before more body text added a phantom second hit on the mirror while the citation stood whole on the
+      // text layer): THE HEAD MUST END THE PAGE'S BODY — after its occurrence, to the page's end, only page chrome the
+      // fold left (a bare one-to-three-digit number: a glued pleading line number or folio; a roman folio) and/or the
+      // page's FOOTNOTE BLOCK (a one-to-three-digit footnote number, a space, the notes); the occurrence taken is the
+      // LAST that satisfies this; a head followed by more body text is not a wrap, whatever the next page begins with.
+      const re = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(h)}`, 'gu');
       let last = null;
-      for (const m of page.text.matchAll(re)) last = m.index;
+      for (const m of page.text.matchAll(re)) if (strict ? WRAP_REMAINDER.test(page.text.slice(m.index + h.length)) : /^(?:\p{Nd}+)?(?: |$)/u.test(page.text.slice(m.index + h.length))) last = m.index;
       if (last === null) continue;
       const hs = spanOn(page, last, h.length), ts = spanOn(next, 0, tail.length);
       return { start: hs.from, head: { text: h, items: hs.items }, tail: { text: tail, items: ts.items } };
@@ -1405,7 +1412,7 @@ export function pageOccurrences(itemsA, itemsB, quote) {
       if (!sp.items.length || sp.items[0].index >= a.length) break;   // begins on the next page: not this page's
       hits.push({ start: sp.from, wrapped: false, items: sp.items });
     }
-    const w = b.length ? wrappedOn(a, b, q, retry) : null;
+    const w = b.length ? wrappedOn(a, b, q, retry, true) : null;
     if (w && !hits.some(h => h.start === w.start)) {
       hits.push({ start: w.start, wrapped: true, head: w.head, tail: w.tail });
       hits.sort((x, y) => x.start - y.start);
@@ -1607,7 +1614,7 @@ function locateFragmentWrapped(folded, list, span, q, cursor, limit) {
     const A = list[k], B = list[k + 1];
     for (const hyph of [false, true]) {
       if (hyph && hyphenless(q) === q) continue;
-      const w = wrappedOn(A, B, hyph ? hyphenless(q) : q, hyph);
+      const w = wrappedOn(A, B, hyph ? hyphenless(q) : q, hyph, false);   // MEASURE: the passage path under the old rule
       if (!w || !w.head.items.length || !w.tail.items.length) continue;
       const h0 = w.head.items[0], t1 = w.tail.items[w.tail.items.length - 1];
       const from = joinedIndexOf(folded, folded.pages[k].first + h0.index, h0.from);
@@ -1832,13 +1839,23 @@ export function targetPages(t, doc) {
   const pdfPage = stamped == null ? (viaMap ? t.target_pdf_page : 1) : (t.target_pdf_page || pdfPageFor(stamped, doc.offset, doc.pagemap));
   const endStamped = rowPage(t.target_page_end);
   const begins = stamped != null && pdfPage && pagemapBasis(doc) === 'begins';   // P96: a reprint's folio spans [begins(f), begins(f+1)]
+  // P98w (studio-spec 7d866ecf's section-span spec, admin 69183d38's word 2026-10-13): ONE derivation, the checker's
+  // section_span, serves the SECTION's end on a row whose target_page_end is blank — `target_pdf_page_end` and
+  // `target_pin_page.pdf_end` (the next key's page, INCLUSIVE; a range or list's tail; the subsection floor on a
+  // page-pinned row whose page lies inside its pin's section; a hand-filled end never moves) — and the viewer READS it.
+  // sectionSpanEnd stays as the FALLBACK when no end is served (a bundle exported before P98 carries null), so nothing
+  // narrows at any step; retired at a later sync once both sites' bundles carry the served end.
+  const servedEnd = isPage(+t.target_pdf_page_end) ? +t.target_pdf_page_end : (pp0 && isPage(+pp0.pdf_end) ? +pp0.pdf_end : null);
   const pdfEnd = begins
-    ? beginsEnd(doc, endStamped == null ? stamped : endStamped, endStamped == null ? pdfPage : (t.target_pdf_page_end || pdfPageFor(endStamped, doc.offset, doc.pagemap) || pdfPage))
+    ? beginsEnd(doc, endStamped == null ? stamped : endStamped, endStamped == null ? pdfPage : (servedEnd || pdfPageFor(endStamped, doc.offset, doc.pagemap) || pdfPage))
     : endStamped == null
-    ? (viaMap && pp0 && (pp0.by === 'section' || pp0.by === 'range head') ? sectionSpanEnd(doc.pagemap, pdfPage) : pdfPage)
-    : (t.target_pdf_page_end || pdfPageFor(endStamped, doc.offset, doc.pagemap));
+    ? (servedEnd && pdfPage && servedEnd >= pdfPage ? servedEnd
+       : viaMap && pp0 && (pp0.by === 'section' || pp0.by === 'range head') ? sectionSpanEnd(doc.pagemap, pdfPage) : pdfPage)
+    : (servedEnd || pdfPageFor(endStamped, doc.offset, doc.pagemap));
+  // THE MARKED SET is the whole span (the owner's visible change under P98w: the right pane's page markers widen from the
+  // section's head to the section on a map-resolved row, as a hand-filled end always marked its pages)
   const marked = [];
-  if (pdfPage && pdfEnd) for (let p = pdfPage; p <= (viaMap ? pdfPage : pdfEnd); p++) marked.push(p);
+  if (pdfPage && pdfEnd) for (let p = pdfPage; p <= Math.max(pdfPage, pdfEnd); p++) marked.push(p);
   return { pdfPage, pdfEnd, viaMap, marked };
 }
 
@@ -2127,7 +2144,7 @@ export function saysFor(u, k, t, doc, resolved = null) {
   const quoteTok = !willLocate ? '' : r.passage === undefined ? ' · a quote to box' : r.passage ? ' · quote boxed' : '';
   const suffix = quoteTok + (u.targets.length > 1 ? ` · target ${k} of ${u.targets.length}` : '') + (t.status === 'mapped' ? ' · mapped, not yet read at the target' : '');
   let kind;
-  if (viaMap) { kind = 'ok'; say(`${head} — ${how}, PDF page ${pdfPage}${suffix}`); unfound(); }
+  if (viaMap) { kind = 'ok'; say(`${head} — ${how}, PDF page ${pdfPage}${pdfEnd && pdfEnd !== pdfPage ? `–${pdfEnd}` : ''}${suffix}`); unfound(); }   // P98w: the span it opened, as the stamped line prints its own
   else if (stamped == null && (t.kind === 'statute' || t.kind === 'rule') && isSectionMap(doc.pagemap)) { kind = 'bad'; say(`${head} — the pin${pin ? '' : ' (none given)'} locates nothing in ${(doc.pagemap && doc.pagemap.file) || 'the title'}'s section map (the checker warns on this row); opened at page 1 and saying so${suffix}`); }
   else if (stamped == null && (t.kind === 'statute' || t.kind === 'rule')) { kind = 'docket'; say(`${head} — opened at page 1; the pin${pin ? '' : ' (none given)'} is the locator against the pamphlet (no page in the row)${suffix}`); }
   // a target cited without a page: the words by what it is (f28bb754's read of Adler v. Loyd on the site, 2026-10-01 — a case cited whole is not a docket reference)
