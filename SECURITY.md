@@ -37,9 +37,9 @@ one fault enough; **Low** needs another fault first or bounds a smaller loss; **
 
 | Id | Severity | Finding | Status |
 |---|---|---|---|
-| KJ-01 | Medium | A link can put markup into the review window's status line, and it runs as the site | Open |
-| KJ-02 | Low | The policy allows inline script, so it does not stop KJ-01 | Open |
-| KJ-03 | Low | The address can name where the window reads its registry from (`crfixture`) | Open |
+| KJ-01 | Medium | A link can put markup into the review window's status line, and it runs as the site | Fixed `adec630` (the Studio's `102cf749b`, synced); live when `main` is deployed |
+| KJ-02 | Low | The policy allows inline script, so it does not stop KJ-01 | Part: `object-src 'none'` `e403d4a`; the inline-script hashes open |
+| KJ-03 | Low | The address can name where the window reads its registry from (`crfixture`) | Fixed `adec630`: the fixture lane is a path of this host, never another address |
 | KJ-04 | Info | A push to `main` is the production deploy | Open |
 
 ### KJ-01 (Medium): the status line
