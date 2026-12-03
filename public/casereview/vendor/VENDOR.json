@@ -2,14 +2,14 @@
   "what": "The Studio's Case Review WINDOW, vendored byte for byte — the window itself (casereview.js), its pure core (casereview_core.js), its PDF pane (casereview_pdf.js) and the pdf.js build they were tuned on. The site runs them as native ES modules from public/ — never bundled, never edited here; the three Studio modules the window imports (base.js, ../filing/ctxmenu.js, reviews.js) are the site's SHIMS beside it, the only host code. A rule change lands in the Studio first (studio-spec + frontend review) and syncs out with scripts/sync-casereview.mjs; `npm run casereview:check` refuses a build whose files drift from this record or from the Studio fixture's pdf.js pin.",
   "source": {
     "repo": "git@github.com:Axiomatic47/ourstudio.git",
-    "commit": "6f6dd67dafbf8611ca4ca157feaa546ea8675135",
-    "files_last_changed": "6f6dd67dafbf8611ca4ca157feaa546ea8675135",
-    "vendored": "2026-10-15T00:13:12.403Z"
+    "commit": "102cf749bddd91a80bc837bb19cc8bc44b21d13d",
+    "files_last_changed": "102cf749bddd91a80bc837bb19cc8bc44b21d13d",
+    "vendored": "2026-12-03T00:26:44.088Z"
   },
   "files": {
     "casereview/vendor/casereview.js": {
       "from": "ourstudio_frontend/ui/js/deck/casereview.js",
-      "sha256": "a126ad7303e164f9b39b84afddc0cdb9d8e604a018c8877be22717255b60a2bb"
+      "sha256": "63c75b952a2f6647a1a238d082bc14692c63ed68369957f40a856c2f80d7e381"
     },
     "casereview/vendor/casereview_core.js": {
       "from": "ourstudio_frontend/ui/js/deck/casereview_core.js",
